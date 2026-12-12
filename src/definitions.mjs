@@ -64,10 +64,9 @@ export const registrations = [
   ...['ru','en'].map(language => source(`${language}.mangadex`,'MangaDex','mangadex.org','engines/mangadex.mjs',{engine:'MangaDex API JS',recommendations:true,parameters:{translatedLanguage:language},origins:['https://api.mangadex.org'],images:['https://uploads.mangadex.org','https://mangadex.network'],template:'/title/{id}',bindings:{tags:'tags'},
     auth:{...cookieAuth('mangadex.org','/'),cookieOrigins:dexBrowserOrigins},
     network:{transportProfile:'host.platform.v1',userAgentProfile:'browser'}})),
-  source('en.mangakakalot','Mangakakalot','www.kakamanga.com','sources/mangakakalot.mjs',{engine:'MangaBox HTML/API JS',origins:['https://kakamanga.com','https://www.mangakakalove.com','https://mangakakalove.com'],images:['https://2xstorage.com','https://storage.waitst.com','https://kakamanga.com','https://mangakakalot.gg','https://mangakakalove.com','https://manganelo.com','https://manganato.com'],template:'/manga/{id}',
-    // Explicit parent Domain grants for this source's own anti-bot cookies;
-    // no account/raw session export and no shared browser jar.
-    network:{authOrigins:['https://www.kakamanga.com','https://kakamanga.com','https://www.mangakakalove.com','https://mangakakalove.com']}}),
+  source('en.mangakakalot','Mangakakalot','www.mangagoku.com','sources/mangakakalot.mjs',{engine:'MangaGoku HTML/API JS',
+    origins:['https://mangagoku.com'],images:['https://2xstorage.com','https://storage.waitst.com','https://mangagoku.com','https://kakamanga.com','https://mangakakalot.gg','https://mangakakalove.com','https://manganelo.com','https://manganato.com'],template:'/manga/{id}',
+    network:{authOrigins:['https://www.mangagoku.com','https://mangagoku.com']}}),
   source('en.mangafox','MangaFox','fanfox.net','sources/mangafox.mjs',{origins:['https://m.fanfox.net'],images:mangaFoxImages,template:'/manga/{id}/',bindings:{author:'author',artist:'artist',tags:'genre'},
     media:{refererOrigin:'https://m.fanfox.net',userAgentProfile:'mobileSafari'},network:{cookieDefaults:[{origin:'https://fanfox.net',name:'isAdult',value:'1'},{origin:'https://m.fanfox.net',name:'isAdult',value:'1'},{origin:'https://m.fanfox.net',name:'readway',value:'2'}]}}),
   source('en.weebcentral','Weeb Central','weebcentral.com','sources/weebcentral.mjs',{recommendations:true,images:['https://planeptune.us','https://weebcentral.com','https://compsci88.com','https://scans.lastation.us'],template:'/series/{id}',bindings:{author:'author',artist:'author',tags:'tag'}}),

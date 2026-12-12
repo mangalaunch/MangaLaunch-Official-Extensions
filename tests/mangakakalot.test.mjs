@@ -1,35 +1,72 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import createMangaKakalot,{buildFilters,searchPath,parseChapters,parsePages} from '../src/sources/mangakakalot.mjs';
+import createSource from '../src/index.mjs';
+import {searchPath} from '../src/sources/mangakakalot.mjs';
 import {sourceDefinitions} from '../src/definitions.mjs';
-test('MangaBox filters/search and opaque chapter IDs preserve legacy semantics', () => {
-  assert.equal(buildFilters().length,3); assert.equal(buildFilters()[2].options.length,41);
-  assert.deepEqual(searchPath({searchTerm:' One: Piece!! ',page:2}),{path:'/search/story/one_piece',params:{page:2}});
-  assert.equal(buildFilters()[0].supportsDirection,false);
-  assert.match(buildFilters()[0].options.find(option => option.value === 'topview').label,/popular/i);
-  assert.deepEqual(searchPath({page:2,selectedFilters:{genre:['action'],status:['ongoing'],sort:['topview']}}),{path:'/genre/action',params:{page:2,filter:9}});
-  assert.deepEqual(searchPath({selectedFilters:{genre:['action'],status:['completed'],sort:['newest']}}),{path:'/genre/action',params:{page:1,filter:2}});
+import {extractHtml} from '../tools/diagnostics/html_projection.mjs';
+
+const source = sourceDefinitions().find(source => source.id === 'en.mangakakalot');
+const id = 'demo';
+const chapterId = '/manga/demo/chapter-1-5';
+const cover = 'https://img-r1.2xstorage.com/thumb/demo.webp';
+const page = 'https://imgs-2.2xstorage.com/demo/1/0.webp';
+
+test('MangaGoku maps retained filter IDs to search parameters that can be combined with text', () => {
+  assert.deepEqual(searchPath({searchTerm:' One: Piece!! ',page:2,selectedFilters:{
+    genre:['action'],status:['ongoing'],sort:['topview'],
+  }}),{path:'/search',params:{page:2,q:'One: Piece!!',genres:'action',status:'ongoing',sort:'views'}});
   assert.deepEqual(searchPath({selectedFilters:{sort:['topview']}}),{path:'/manga-list/hot-manga',params:{page:1}});
-  assert.deepEqual(searchPath({selectedFilters:{genre:['action'],status:['drop']}}),{path:'/genre/action',params:{page:1,filter:4}});
-  assert.equal(parseChapters({success:true,data:{chapters:[{chapter_slug:'c1',chapter_name:'Chapter 1.5'}]}},'first')[0].id,'/manga/first/c1');
 });
-test('MangaBox 2xstorage/CDN arrays, backup and DOM fallback do not duplicate image prefixes', () => {
-  assert.deepEqual(parsePages({scripts:[`var cdns=['https://cdn.2xstorage.com/root/']; var chapterImages=['/1.jpg','https://other.2xstorage.com/2.jpg'];`],images:[]},'https://www.mangakakalot.gg'),[
-    {index:0,imageUrl:'https://cdn.2xstorage.com/root/1.jpg'},{index:1,imageUrl:'https://other.2xstorage.com/2.jpg'}]);
-  assert.deepEqual(parsePages({scripts:[],images:[{src:'/1.jpg'},{lazy:'/2.jpg'}]},'https://www.mangakakalot.gg'),[
-    {index:0,imageUrl:'https://www.mangakakalot.gg/1.jpg'},{index:1,imageUrl:'https://www.mangakakalot.gg/2.jpg'}]);
-});
-test('MangaBox retry is source-local and never retries auth/cancellation/parse errors', async () => {
-  for (const code of ['cancelled','auth_required','parse_error','rate_limited']) {
-    let count = 0; const source = createMangaKakalot({http:{request:async () => {count++;throw Object.assign(Error(),{code});}}});
-    await assert.rejects(source.getLatest(),error => error.code === code); assert.equal(count,1);
-  }
-  const calls = []; const source = createMangaKakalot({http:{request:async input => {calls.push(input.url); if (calls.length === 1) throw Object.assign(Error(),{code:'network'}); return {body:'html'};}},html:{extract:async () => []}});
-  await source.getLatest(); await source.getLatest();
-  const definition = sourceDefinitions().find(source => source.id === 'en.mangakakalot');
-  assert.equal(new URL(calls[0]).origin,definition.baseUrl);
-  assert.equal(definition.baseUrl,'https://www.kakamanga.com');
-  assert.equal(definition.media.refererOrigin,definition.baseUrl);
-  assert.ok(definition.network.imageOrigins.includes('https://storage.waitst.com'));
-  assert.equal(new URL(calls[1]).host,'www.mangakakalove.com'); assert.equal(new URL(calls[2]).host,'www.mangakakalove.com');
+
+test('Mangakakalot reads MangaGoku cards, metadata and reader pages with existing title and chapter IDs',async () => {
+  const requests = [];
+  const reader = `<img src="https://example.org/unrelated.jpg">
+    <div data-reader-pages><div data-page="0"><img src="${page}"></div>
+    <div data-page="1"><img src="/placeholder.jpg" data-src="/pages/2.webp"></div></div>`;
+  const title = `<meta property="og:image" content="${cover}">
+    <div><div><span>Manga</span><span>Ongoing</span></div><h1>Demo</h1></div>
+    <div class="prose-summary">Title description</div>
+    <script type="application/ld+json">{"@type":"Book","author":[{"name":"Writer"}],"genre":["Action"]}</script>`;
+  const cards = `<div><img src="${cover}"><h3><a href="/manga/demo">Demo</a></h3></div>`;
+  const adapter = createSource({
+    sourceId:source.id,baseUrl:source.baseUrl,
+    http:{request:async request => {
+      requests.push(request);
+      const {pathname} = new URL(request.url);
+      const body = {
+        '/manga-list/latest-manga':cards,
+        '/manga-list/hot-manga':cards,
+        '/manga/demo':title,
+        '/api/manga/demo/chapters':{success:true,data:{chapters:[
+          {chapter_slug:'chapter-1-5',chapter_name:'Chapter 1.5',chapter_num:1.5},
+        ]}},
+        [chapterId]:reader,
+      }[pathname];
+      assert.ok(body,pathname);
+      return {url:request.url,body};
+    }},
+    html:{extract:async (body,projection) => extractHtml(body,projection)},
+  });
+  assert.equal(source.baseUrl,'https://www.mangagoku.com');
+  assert.equal(source.media.refererOrigin,source.baseUrl);
+  assert.ok(source.network.imageOrigins.includes('https://2xstorage.com'));
+  const [entry] = await adapter.getLatest();
+  assert.equal(entry.id,id);
+  assert.equal(entry.coverUrl,cover);
+  assert.equal((await adapter.getPopular())[0].id,id);
+  const detail = await adapter.getDetails({mangaId:id});
+  assert.equal(detail.id,id);
+  assert.equal(detail.description,'Title description');
+  assert.equal(detail.coverUrl,cover);
+  assert.equal(detail.author,'Writer');
+  assert.equal(detail.status,'ongoing');
+  assert.deepEqual(detail.tags,['Action']);
+  const [chapter] = await adapter.getChapters({mangaId:id});
+  assert.equal(chapter.id,chapterId);
+  assert.equal(chapter.number,1.5);
+  assert.deepEqual(await adapter.getPages({chapterId:chapter.id}),[
+    {index:0,imageUrl:page},{index:1,imageUrl:source.baseUrl+'/pages/2.webp'},
+  ]);
+  assert.ok(requests.every(input => new URL(input.url).origin === source.baseUrl));
+  assert.equal(requests.find(input => input.url.includes('/api/')).responseType,'json');
 });

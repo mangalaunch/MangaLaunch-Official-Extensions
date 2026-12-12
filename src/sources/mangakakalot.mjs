@@ -1,135 +1,130 @@
 import {chapter,filter,isoDate,manga,normalizeText,parseError,record,string} from '../core/data.mjs';
 import {finiteNumber,requireArray,requireRecord,urlWithQuery} from '../core/http.mjs';
 
-const hosts = ['www.kakamanga.com','www.mangakakalove.com'];
 const orders = {
-  latest:{code:4,path:'/manga-list/latest-manga'},
-  newest:{code:1,path:'/manga-list/new-manga'},
-  topview:{code:7,path:'/manga-list/hot-manga'},
+  latest:{sort:'latest',path:'/manga-list/latest-manga'},
+  newest:{sort:'newest',path:'/manga-list/new-manga'},
+  topview:{sort:'views',path:'/manga-list/hot-manga'},
 };
-const statusOffsets = {all:0,completed:1,ongoing:2};
-const genreLabels = ['All','Action','Adult','Adventure','Comedy','Cooking','Doujinshi','Drama','Ecchi','Fantasy','Gender bender','Harem',
+const genres = ['All','Action','Adult','Adventure','Comedy','Cooking','Doujinshi','Drama','Ecchi','Fantasy','Gender bender','Harem',
   'Historical','Horror','Isekai','Josei','Manhua','Manhwa','Martial arts','Mature','Mecha','Medical','Mystery','One shot','Psychological',
   'Romance','School life','Sci fi','Seinen','Shoujo','Shoujo ai','Shounen','Shounen ai','Slice of life','Smut','Sports','Supernatural','Tragedy','Webtoons','Yaoi','Yuri'];
+const genreOptions = genres.map(label => [label.toLowerCase().replaceAll(' ','-'),label]);
+
 export function buildFilters() {
-  const caption = 'Ignored when text search is used.';
-  return [{...filter('sort','sort','Order by',[['latest','Latest'],['newest','Newest'],['topview','Popular (Top read)']]),caption,supportsDirection:false},
-    {...filter('singleSelect','status','Status',[['all','All'],['completed','Completed'],['ongoing','Ongoing']]),caption},
-    {...filter('singleSelect','genre','Category',genreLabels.map(label => [label.toLowerCase().replaceAll(' ','-'),label])),caption}];
+  return [
+    {...filter('sort','sort','Order by',[['latest','Latest'],['newest','Newest'],['topview','Popular (Top read)']]),supportsDirection:false},
+    filter('singleSelect','status','Status',[['all','All'],['completed','Completed'],['ongoing','Ongoing']]),
+    filter('singleSelect','genre','Category',genreOptions),
+  ];
 }
+
 export function searchPath({searchTerm = '',page = 1,selectedFilters = {}} = {}) {
-  const query = searchTerm.trim();
-  if (query) return {path:`/search/story/${query.toLowerCase().replace(/[^a-z0-9]+/gu,'_').replace(/^_+|_+$/gu,'')}`,params:{page:Math.max(1,page)}};
-  const genre = string(selectedFilters.genre?.[0]) ?? 'all';
-  const sort = selectedFilters.sort?.[0], state = selectedFilters.status?.[0];
-  const order = Object.hasOwn(orders,sort) ? orders[sort] : orders.latest;
-  const status = Object.hasOwn(statusOffsets,state) ? statusOffsets[state] : statusOffsets.all;
+  const q = searchTerm.trim();
+  const genre = selectedFilters.genre?.[0];
+  const status = selectedFilters.status?.[0];
+  const selectedOrder = selectedFilters.sort?.[0];
+  const order = Object.hasOwn(orders,selectedOrder) ? orders[selectedOrder] : undefined;
+  const category = genre !== 'all' && genreOptions.some(([key]) => key === genre) ? genre : undefined;
+  const state = ['completed','ongoing'].includes(status) ? status : undefined;
   const params = {page:Math.max(1,page)};
-  if (genre === 'all' && status === statusOffsets.all) return {path:order.path,params};
-  return {path:`/genre/${genre}`,params:{...params,filter:order.code + status}};
+  if (!q && !category && !state) return {path:(order ?? orders.latest).path,params};
+  return {path:'/search',params:{...params,q:q || undefined,genres:category,status:state,sort:order?.sort}};
 }
-export function mangaId(raw) {
-  const value = string(raw); if (!value) return null;
-  return new URL(value,`https://${hosts[0]}`).pathname.match(/\/manga\/([^/?#]+)/u)?.[1] ?? (!value.includes('/') ? value : null);
-}
+
 const imageFields = {src:{attr:'src'},lazy:{attr:'data-src'}};
-const resolveImage = (value,base) => { const row = record(value), raw = string(row.lazy) ?? string(row.src); return raw ? new URL(raw,base).href : null; };
-export const listingProjection = {selector:'div.truyen-list > div.list-truyen-item-wrap, div.comic-list > .list-comic-item-wrap, .panel_story_list .story_item',all:true,fields:{
-  heading:{selector:'h3 a',fields:{href:{attr:'href'},title:{text:true}}},story:{selector:'.story_name a',fields:{href:{attr:'href'},title:{text:true}}},
-  fallback:{selector:'a[href*="/manga/"]',fields:{href:{attr:'href'},title:{text:true}}},image:{selector:'img',fields:imageFields}}};
-export function parseListing(input,base) {
-  const result = [], seen = new Set();
-  for (const value of requireArray(input,'MangaBox listing')) {
-    const row = requireRecord(value,'MangaBox card'), link = record(row.heading ?? row.story ?? row.fallback), id = mangaId(link.href), title = string(normalizeText(link.title));
-    if (!id || !title || seen.has(id)) continue;
-    seen.add(id); result.push(manga({id,title,coverUrl:resolveImage(row.image,base)}));
-  }
-  return result;
-}
-const infoProjection = {fields:{title:{selector:'h1, h2',text:true}}};
-export const detailsProjection = {fields:{top:{selector:'div.manga-info-top',...infoProjection},panel:{selector:'div.panel-story-info',...infoProjection},
-  image:{selector:'div.manga-info-pic img, span.info-image img',fields:imageFields},description:{selector:'div#noidungm, div#panel-story-info-description, div#contentBox',text:true},
-  alternative:{selector:'.story-alternative',text:true},items:{selector:'div.manga-info-top li',all:true,fields:{text:{text:true},links:{selector:'a',all:true,text:true}}},
-  rows:{selector:'table tr',all:true,fields:{cells:{selector:'td',all:true,fields:{text:{text:true},links:{selector:'a',all:true,text:true}}}}}}};
-function tableText(rows,label) {
-  for (const row of rows) {
-    const cells = requireArray(row.cells,'MangaBox cells'); if (cells.length < 2 || !normalizeText(cells[0].text).toLowerCase().includes(label)) continue;
-    const value = cells.slice(1).map(cell => normalizeText(cell.text)).filter(Boolean).join(', '); if (value) return value;
-  }
-  return null;
-}
-export function parseDetails(input,id,base,realUrl) {
-  const root = requireRecord(input,'MangaBox details'), title = string(normalizeText(record(root.top ?? root.panel).title));
-  if (!title) throw parseError('Mangakakalot title is missing.');
-  const items = requireArray(root.items,'MangaBox info'), rows = requireArray(root.rows,'MangaBox table');
-  const links = label => [...new Set([
-    ...items.filter(item => normalizeText(item.text).toLowerCase().includes(label)).flatMap(item => item.links),
-    ...rows.filter(row => normalizeText(record(row.cells?.[0]).text).toLowerCase().includes(label)).flatMap(row => row.cells.slice(1).flatMap(cell => cell.links)),
-  ].map(normalizeText).filter(Boolean))];
-  const authors = links('author'), status = normalizeText(tableText(rows,'status') ?? items.find(item => normalizeText(item.text).toLowerCase().includes('status'))?.text).toLowerCase();
-  const description = normalizeText(root.description).replace(/^\s*.+?\s+summary:\s*/iu,'');
-  const secondary = string(normalizeText(root.alternative ?? tableText(rows,'alternative')));
-  return manga({id:mangaId(realUrl) ?? id,title,coverUrl:resolveImage(root.image,base),description:!description || description === '-' ? null : description,
-    secondaryTitle:secondary === title ? null : secondary,author:authors.join(', ') || null,artist:authors.join(', ') || null,
-    status:status.includes('ongoing') ? 'ongoing' : status.includes('completed') ? 'completed' : status.includes('drop') ? 'dropped' : null,tags:links('genres')});
-}
-export function parseChapters(input,id) {
-  const payload = requireRecord(input,'MangaBox chapter response'); if (payload.success !== true) return [];
-  return requireArray(record(payload.data).chapters ?? [],'MangaBox chapters').map(value => {
-    const row = requireRecord(value,'MangaBox chapter'), slug = string(row.chapter_slug == null ? null : String(row.chapter_slug));
-    if (!slug) throw parseError('Mangakakalot chapter slug is missing.');
-    const title = string(normalizeText(row.chapter_name == null ? null : String(row.chapter_name))) ?? 'Chapter';
-    return chapter({id:`/manga/${id}/${slug}`,title,number:finiteNumber(row.chapter_num,finiteNumber(title.match(/(\d+(?:\.\d+)?)/u)?.[1])),uploadedAt:isoDate(row.updated_at)});
+const resolveImage = (value,base) => {
+  const raw = string(value);
+  if (!raw) return null;
+  try {
+    const url = new URL(raw,base);
+    return url.protocol === 'https:' ? url.href : null;
+  } catch { return null; }
+};
+const mangaId = (url,base) => new URL(url,base).pathname.match(/^\/manga\/([^/]+)\/?$/u)?.[1];
+const listingProjection = {selector:'h3 > a[href*="/manga/"]',all:true,ascend:2,fields:{
+  link:{selector:'h3 a',fields:{href:{attr:'href'},title:{text:true}}},
+  image:{selector:'img',fields:imageFields},
+}};
+const detailsProjection = {fields:{
+  title:{selector:'h1',text:true},
+  description:{selector:'.prose-summary',text:true},
+  cover:{selector:'meta[property="og:image"]',attr:'content'},
+  badges:{selector:'h1',ascend:1,fields:{labels:{selector:'div > span',all:true,text:true}}},
+  structured:{selector:'script[type="application/ld+json"]',all:true,text:true,normalizeWhitespace:false},
+}};
+const pagesProjection = {selector:'[data-reader-pages] [data-page] img',all:true,fields:imageFields};
+
+function parseListing(input,base) {
+  const seen = new Set();
+  return requireArray(input,'MangaGoku cards').flatMap(row => {
+    const {href,title} = record(row.link);
+    const id = href ? mangaId(href,base) : null;
+    const name = string(normalizeText(title));
+    if (!id || !name || seen.has(id)) return [];
+    seen.add(id);
+    const image = record(row.image);
+    return [manga({id,title:name,coverUrl:resolveImage(image.lazy ?? image.src,base)})];
   });
 }
-export const pagesProjection = {fields:{scripts:{selector:'script',all:true,text:true,normalizeWhitespace:false},images:{selector:'div.container-chapter-reader > img',all:true,fields:imageFields}}};
-export function parsePages(input,base) {
-  const data = requireRecord(input,'MangaBox reader'), script = requireArray(data.scripts,'MangaBox scripts').join('\n');
-  function array(name) {
-    for (const match of script.matchAll(/([A-Za-z0-9_]+)\s*=\s*\[([^\]]+)\]/gmu)) {
-      if (match[1] !== name) continue;
-      return match[2].split(',').map(value => value.trim().replaceAll('\\/','/').replace(/^["']|["']$/gu,'').replace(/\/$/u,'')).filter(Boolean);
-    }
-    return [];
+
+function parseDetails(input,id,base) {
+  const root = requireRecord(input,'MangaGoku details');
+  const title = string(normalizeText(root.title));
+  if (!title) throw parseError('Mangakakalot title is missing.');
+  let book = {};
+  for (const script of requireArray(root.structured,'MangaGoku structured data')) {
+    let data;
+    try { data = record(JSON.parse(script)); } catch { continue; }
+    if (data['@type'] !== 'Book') continue;
+    book = data;
+    break;
   }
-  const cdns = [...array('cdns'),...array('backupImage')], images = array('chapterImages');
-  let urls;
-  if (cdns.length && images.length) urls = images.map(value => /^https?:\/\//u.test(value) ? value : new URL(value.replace(/^\/+/u,''),`${cdns[0].replace(/\/$/u,'')}/`).href);
-  else urls = requireArray(data.images,'MangaBox fallback pages').map(value => resolveImage(value,base)).filter(Boolean);
-  if (!urls.length) throw parseError('Mangakakalot pages were not found.');
-  return urls.map((imageUrl,index) => ({index,imageUrl}));
+  const authors = (Array.isArray(book.author) ? book.author : [book.author])
+    .map(author => string(record(author).name)).filter(Boolean);
+  const badges = (root.badges?.labels ?? []).map(label => normalizeText(label).toLowerCase());
+  const status = ['ongoing','completed','dropped'].find(value => badges.includes(value));
+  return manga({id,title,coverUrl:resolveImage(root.cover ?? book.image,base),
+    description:string(normalizeText(root.description ?? book.description)),
+    author:authors.join(', ') || null,artist:authors.join(', ') || null,status:status ?? null,
+    tags:Array.isArray(book.genre) ? book.genre.map(normalizeText).filter(Boolean) : []});
 }
+
+export function parseChapters(input,id) {
+  const payload = requireRecord(input,'MangaGoku chapter response');
+  if (payload.success !== true) return [];
+  return requireArray(record(payload.data).chapters ?? [],'MangaGoku chapters').map(value => {
+    const row = requireRecord(value,'MangaGoku chapter');
+    const slug = string(row.chapter_slug == null ? null : String(row.chapter_slug));
+    if (!slug) throw parseError('Mangakakalot chapter slug is missing.');
+    const title = string(normalizeText(row.chapter_name == null ? null : String(row.chapter_name))) ?? 'Chapter';
+    return chapter({id:`/manga/${id}/${slug}`,title,
+      number:finiteNumber(row.chapter_num,finiteNumber(title.match(/(\d+(?:\.\d+)?)/u)?.[1])),
+      uploadedAt:isoDate(row.updated_at)});
+  });
+}
+
+function parsePages(input,base) {
+  const rows = requireArray(input,'MangaGoku reader pages');
+  if (!rows.length) throw parseError('Mangakakalot pages were not found.');
+  return rows.map(({lazy,src},index) => {
+    const imageUrl = resolveImage(lazy ?? src,base);
+    if (!imageUrl) throw parseError('Mangakakalot page is missing an image.');
+    return {imageUrl,index};
+  });
+}
+
 export default function createMangaKakalot(ctx) {
-  let active = 0;
-  async function request(path,params = {},json = false) {
-    let last;
-    for (const index of [active,...hosts.map((_,index) => index).filter(index => index !== active)]) {
-      const origin = `https://${hosts[index]}`, target = new URL(urlWithQuery(path,origin,params));
-      target.protocol = 'https:'; target.hostname = hosts[index]; target.port = '';
-      const url = target.href;
-      try {
-        const response = await ctx.http.request({method:'GET',url,responseType:'text',userAgentProfile:'browser',headers:{
-          Accept:json ? 'application/json,text/plain,*/*' : 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8','Accept-Language':'en-US,en;q=0.9',Origin:origin,Referer:`${origin}/`}});
-        if (typeof response.body !== 'string' || !response.body.trim()) throw Object.assign(Error('Empty MangaBox payload.'),{code:'invalid_response',phase:'http'});
-        let result;
-        if (json) {
-          try { result = requireRecord(JSON.parse(response.body),'MangaBox payload'); } catch { throw parseError('Invalid MangaBox JSON.'); }
-        } else {
-          result = {body:response.body,url:response.url ?? url};
-        }
-        active = index;
-        return result;
-      } catch (error) {
-        // Never retry cancellation, credentials, challenges, rate limits or a bad parser response on another mirror.
-        if (!['network','offline','timeout','not_found'].includes(error.code) && !(error.httpStatus >= 500)) throw error;
-        last = error;
-      }
-    }
-    throw last;
+  const base = ctx.baseUrl;
+  function request(path,params = {},responseType = 'text') {
+    return ctx.http.request({method:'GET',url:urlWithQuery(path,base,params),responseType,userAgentProfile:'browser',
+      headers:{Accept:responseType === 'json' ? 'application/json' : 'text/html,application/xhtml+xml,*/*;q=0.8',Referer:`${base}/`}});
   }
   async function html(path,params,projection) {
-    const {body,url} = await request(path,params);
-    return {data:await ctx.html.extract(body,{...projection,baseUrl:url}),url};
+    const response = await request(path,params);
+    if (typeof response.body !== 'string' || !response.body.trim()) throw parseError('Empty MangaGoku page.');
+    const url = response.url ?? urlWithQuery(path,base,params);
+    return {url,data:await ctx.html.extract(response.body,{...projection,baseUrl:url})};
   }
   async function listing(path,params) {
     const {data,url} = await html(path,params,listingProjection);
@@ -137,11 +132,25 @@ export default function createMangaKakalot(ctx) {
   }
   return {
     async getFilters() { return buildFilters(); },
-    async getPopular({page = 1} = {}) { return listing(orders.topview.path,{page:Math.max(1,page)}); },
-    async getLatest({page = 1} = {}) { return listing(orders.latest.path,{page:Math.max(1,page)}); },
-    async search(query) { const {path,params} = searchPath(query); return listing(path,params); },
-    async getDetails({mangaId:id}) { const {data,url} = await html(`/manga/${id}`,{},detailsProjection); return parseDetails(data,id,url,url); },
-    async getChapters({mangaId:id}) { return parseChapters(await request(`/api/manga/${id}/chapters`,{limit:'-1'},true),id); },
-    async getPages({chapterId:id}) { const {data,url} = await html(id,{},pagesProjection); return parsePages(data,url); },
+    getPopular: ({page = 1} = {}) => listing(orders.topview.path,{page:Math.max(1,page)}),
+    getLatest: ({page = 1} = {}) => listing(orders.latest.path,{page:Math.max(1,page)}),
+    search(query) {
+      const {path,params} = searchPath(query);
+      return listing(path,params);
+    },
+    async getDetails({mangaId:id}) {
+      const {data,url} = await html(`/manga/${id}`,{},detailsProjection);
+      return parseDetails(data,mangaId(url,base) ?? id,url);
+    },
+    async getChapters({mangaId:id}) {
+      const {body} = await request(`/api/manga/${id}/chapters`,{limit:'-1'},'json');
+      return parseChapters(body,id);
+    },
+    async getPages({chapterId:id}) {
+      const path = new URL(id,base).pathname;
+      if (!/^\/manga\/[^/]+\/[^/]+\/?$/u.test(path)) throw parseError('Invalid Mangakakalot chapter ID.');
+      const {data,url} = await html(path,{},pagesProjection);
+      return parsePages(data,url);
+    },
   };
 }
