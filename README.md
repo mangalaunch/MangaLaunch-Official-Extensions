@@ -24,16 +24,6 @@ The package ID is `official.mangalaunch.core.sources`. It covers nine websites w
 - **Desu** — `ru.desu`
 - **Shikimori** — `ru.shikimori`
 
-## Switching from the unofficial package
-
-The packages have different extension IDs. The transferred sources keep their existing source, title and chapter IDs. Use a MangaLaunch version that supports source transfers and follow these steps.
-
-1. Update the unofficial package to a version that no longer lists these sources. Keep that version installed. If you already removed the unofficial package, install its updated version again.
-2. Import the official package and verify its publisher.
-3. Confirm the transfer of the sources, their settings and sign-in sessions. MangaLaunch verifies the previous package's signed manifest before transferring ownership. Your library, history and reading progress are preserved.
-
-Disabling or uninstalling the old package leaves its source IDs reserved. The transfer requires the updated package's signed manifest.
-
 ## Development and releases
 
 Use Node.js 22 or later. Run `npm test` to check the source contracts, parsers and packaging with temporary test keys. This repository includes the source modules, icons, SDK, template and tools.
