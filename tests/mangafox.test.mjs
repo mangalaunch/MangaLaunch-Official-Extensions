@@ -40,7 +40,11 @@ test('MangaFox emits secure CDN links without changing signed query parameters',
   assert.equal(parseListing(input)[0].coverUrl,url.replace('http:','https:'));
   const details = {info:{title:'Title'},cover:{src:url}};
   assert.equal(parseDetails(details,'title','https://fanfox.net/manga/title/').coverUrl,url.replace('http:','https:'));
-  assert.equal(parseListing({one:[{...row('title'),image:{src:'http://outside.invalid/cover.jpg'}}],four:[]})[0].coverUrl,null);
+  for (const src of ['http://outside.invalid/cover.jpg','javascript:alert(1)']) {
+    assert.equal(parseListing({one:[{...row('title'),image:{src}}],four:[]})[0].coverUrl,null);
+  }
+  const src = 'https://new-cdn.example.org/page.jpg';
+  assert.equal(parseListing({one:[{...row('title'),image:{src}}],four:[]})[0].coverUrl,src);
 });
 test('MangaFox chapter order and IDs are unchanged; empty list is an error', () => {
   const chapters = parseChapters([{href:'/manga/title/c001.5/1.html',title:'Ch. 1.5',date:'Jan 2, 2020'},

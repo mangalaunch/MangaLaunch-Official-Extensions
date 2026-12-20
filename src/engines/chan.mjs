@@ -83,6 +83,9 @@ const recommendationsProjection = {fields:{items:{selector:'div.related',all:tru
   author:text('a[href*="/mangaka/"]'),tags:{selector:'.genre a[href*="/tags/"]',all:true,text:true}}},next:{selector:'a[href*="offset="]',all:true,attr:'href'}}};
 export function parsePages(body,base,hchan = false) {
   const match = body.match(hchan ? /(?:["']?fullimg["']?\s*[:=]\s*)\[(.*?)\]/isu : /"fullimg"\s*:\s*\[(.*?)\]/su);
+  if (!match && /404\s+not\s+found\s*$/iu.test(body)) {
+    throw Object.assign(Error('Глава недоступна на сайте источника.'),{code:'chapter_unavailable',phase:'parse'});
+  }
   if (!match) throw parseError('Chan reader payload is missing.');
   const urls = [...match[1].matchAll(hchan ? /['"]([^'"]+)['"]/gu : /"([^"]+)"/gu)].map(match => {
     let value = match[1]; if (hchan) { try { value = JSON.parse(`["${value.replaceAll('"','\\"')}"]`)[0]; } catch { value = value.replaceAll('\\/','/').replaceAll('\\u002F','/').replaceAll('\\u002f','/'); } }

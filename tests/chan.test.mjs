@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildFilters,searchUrl,coverUrl,normalizeId,parsePages} from '../src/engines/chan.mjs';
+test('MangaChan distinguishes a soft 404 from an unknown reader format',()=>{
+  const base='https://im.manga-chan.me';
+  assert.throws(()=>parsePages('<script>var smartphone_true = 0;</script>404 not found',base),{code:'chapter_unavailable'});
+  assert.throws(()=>parsePages('<html>unexpected</html>',base),{code:'parse_error'});
+});
 test('Chan preserves every static filter and the unusual path-based sort/status syntax', () => {
   assert.equal(buildFilters()[2].options.length,55); assert.equal(buildFilters(true)[0].options.length,189);
   const base = 'https://im.manga-chan.me';

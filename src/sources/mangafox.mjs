@@ -4,13 +4,11 @@ import {requireArray,requireRecord,urlWithQuery} from '../core/http.mjs';
 
 const desktop = 'https://fanfox.net', mobile = 'https://m.fanfox.net';
 export const imageOrigins = [desktop,'https://mangafox.me','https://mangafox.la','https://mfcdn.net'];
-const imageHosts = imageOrigins.map(origin => new URL(origin).hostname);
 function mediaUrl(raw, base = desktop) {
   if (!raw) return null;
   let url;
   try { url = new URL(raw,base); } catch { return null; }
-  if (!imageHosts.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`)) ||
-      url.port || url.username || url.password) return null;
+  if (url.port || url.username || url.password || url.hash || /\.(?:invalid|localhost|local)$/iu.test(url.hostname)) return null;
   // FanFox still emits HTTP links for images served by its HTTPS CDN.
   if (url.protocol === 'http:') url.protocol = 'https:';
   return url.protocol === 'https:' ? url.href : null;

@@ -39,7 +39,7 @@ my-sources/
 | --- | --- | --- | --- | --- |
 | `official_ml_extensions` | Официальный пакет проекта | `official.mangalaunch.core.sources` | `official.mangalaunch.core.sources.mlsource` | `official-core-source-release` |
 | `ml_extensions` | Обычные источники | `official.mangalaunch.sources` | `official.mangalaunch.sources.mlsource` | `official-source-release` |
-| `nsfw_ml_extensions` | NSFW-источники | `official.mangalaunch.nsfw.sources` | `official.mangalaunch.nsfw.sources.mlsource` | `official-nsfw-source-release` |
+| `nsfw_ml_extensions` | NSFW-источники | `unofficial.mangalaunch.nsfw.sources` | `unofficial.mangalaunch.nsfw.sources.mlsource` | `official-nsfw-source-release` |
 
 Официальный пакет называется **Official Extensions**, два независимых пакета — **Unofficial Extensions** и **Unofficial NSFW Extensions**. Существующие технические ID и имена архивов сохраняются для обновлений. Для нового самостоятельного пакета выберите собственный уникальный `extensionId`, ключ издателя и source IDs; не используйте чужой namespace. NSFW-источники публикуйте в соответствующем отдельном пакете и отмечайте `isNsfw: true`.
 
@@ -105,6 +105,7 @@ ID источников, тайтлов и глав должны быть ста
 
 - `capabilities` и `features` должны соответствовать реально реализованным методам. Для источника только с метаданными укажите `metadataOnly: true`; не объявляйте доступное чтение.
 - `origins` — HTML/API, `imageOrigins` — обложки, флаги языков и страницы, `authOrigins` — домены, которым разрешена авторизация. Указывайте точные HTTPS origins без путей. Для поддоменов требуется явное `allowSubdomains`.
+- `network.allowPublicImages` по умолчанию выключено. При включении приложение может загружать растровые изображения с новых публичных HTTPS-хостов на порту 443. Для таких адресов используется отдельное соединение с проверкой DNS, без cookie и авторизации, в том числе при перенаправлениях. Список `imageOrigins` остаётся обязательным для запросов HEAD из JS. Обновите приложение до версии с поддержкой этого поля перед установкой пакета.
 - Разрешайте только нужные методы и permissions: `http`, `html`, `sourceSettings`, `sourceSession`. Не добавляйте CDN и домены входа «на всякий случай».
 - Для смены зеркала объявите `supportsCustomBaseUrl: true`, используйте актуальный `ctx.baseUrl` и проверьте поведение API, изображений и входа на зеркале. Не заменяйте глобально домены независимых API/CDN.
 - Ссылка на тайтл задаётся через `web.mangaUrlTemplate` с одним `{id}`. `idEncoding` — `pathSegment` или `path`; для составного ID доступен `idPart: {separator, index}`.
@@ -768,6 +769,7 @@ interface MangaDto {
   status: string | null; type: string | null; ageRating: string | null;
   rating: number | null; releaseYear: string | null;
   pageCount: number | null; languageFlagUrl: string | null; tags: string[];
+  languageCode?: string | null;
 }
 interface ChapterAccessDto {
   type: 'available' | 'temporarilyUnavailable' | 'paid';
@@ -788,6 +790,7 @@ interface RecommendationPageDto {
 | MangaDto.id, ChapterDto.id | Непустые стабильные строки. Это не обязательно число или URL; составные ID допустимы. Не меняйте формат при смене домена. |
 | title | Непустой отображаемый текст, без HTML; title отсутствующего тайтла не заменяется фиктивным названием. |
 | coverUrl, languageFlagUrl | Абсолютный HTTPS URL или null, с разрешённым image origin. Не используйте data:/blob: или относительный путь. |
+| languageCode | Необязательный язык доступных страниц с учётом перевода издания: `en`, `ja`, `ru`, `zh-Hant`. Если он неизвестен или издание многоязычное, передавайте `null` или опускайте поле. Это не язык оригинального произведения. Нормализуйте псевдонимы сайта: `jp` → `ja`, `kr` → `ko`. Заполняйте поле из уже полученных данных каталога/карточки без отдельного запроса. Хост не расшифровывает картинку флага и не определяет язык по ID источника. Старые хосты игнорируют поле. |
 | description | Строка или null, до 256 Ки символов; не возвращайте весь документ сайта. |
 | secondaryTitle, author, artist, status, type, ageRating, releaseYear | Строки или null. Универсальных enum для status/type/ageRating нет. releaseYear — строка, не число. |
 | rating | Конечное число или null; wire не задаёт универсальную шкалу и не нормализует рейтинг автоматически. |
@@ -932,7 +935,7 @@ responseType=text возвращает строку, json — разобранн
 | web | mangaUrlTemplate, idEncoding, необязательный idPart {separator, index}; ровно один {id}, локальный путь, без // внешнего адреса. |
 | branding | icon — локальный PNG/JPEG/WebP, accentColor — #RRGGBB. Для значка пакета используется отдельное верхнеуровневое icon. |
 | presentation | coverFit: contain/cover. |
-| network | origins/imageOrigins/authOrigins (до 128 origins на список), allowSubdomains, methods, maxConcurrentRequests; необязательные userAgentProfile, transportProfile, cookieDefaults. |
+| network | origins/imageOrigins/authOrigins (до 128 origins на список), allowSubdomains, methods, maxConcurrentRequests; необязательные userAgentProfile, transportProfile, cookieDefaults, allowPublicImages. |
 | media | userAgentProfile, refererOrigin, sendOrigin; необязательный transform. |
 | auth / settings | Отдельные декларации ниже; они не исполняют произвольные callbacks. |
 

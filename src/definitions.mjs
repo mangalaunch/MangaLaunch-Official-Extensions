@@ -51,7 +51,7 @@ function source(id,name,host,module,extra = {}) {
     web:{mangaUrlTemplate:template,idEncoding:encoding,...(idPart ? {idPart} : {})},parameters,
     filterBindings:bindings,metadataOnly,...(extra.presentation ? {presentation:extra.presentation} : {}),...(settings ? {settings} : {}),...(auth ? {auth} : {}),
     network:{origins:[base,...origins].filter((value,index,all) => all.indexOf(value) === index),imageOrigins:[base,...images].filter((value,index,all) => all.indexOf(value) === index),
-      authOrigins:auth?.cookieOrigins ?? [base],allowSubdomains:true,methods:['GET','POST','HEAD'],maxConcurrentRequests:6,...network},
+      authOrigins:auth?.cookieOrigins ?? [base],allowSubdomains:true,allowPublicImages:true,methods:['GET','POST','HEAD'],maxConcurrentRequests:6,...network},
     media:{userAgentProfile:'browser',refererOrigin:base,sendOrigin:false,...media},
     // Build-only dispatcher mapping; not a source-manifest property.
     _module:module};
@@ -65,7 +65,7 @@ export const registrations = [
     auth:{...cookieAuth('mangadex.org','/'),cookieOrigins:dexBrowserOrigins},
     network:{transportProfile:'host.platform.v1',userAgentProfile:'browser'}})),
   source('en.mangakakalot','Mangakakalot','www.mangagoku.com','sources/mangakakalot.mjs',{engine:'MangaGoku HTML/API JS',
-    origins:['https://mangagoku.com'],images:['https://2xstorage.com','https://storage.waitst.com','https://mangagoku.com','https://kakamanga.com','https://mangakakalot.gg','https://mangakakalove.com','https://manganelo.com','https://manganato.com'],template:'/manga/{id}',
+    origins:['https://mangagoku.com'],images:['https://2xstorage.com','https://waitst.com','https://mangagoku.com','https://kakamanga.com','https://mangakakalot.gg','https://mangakakalove.com','https://manganelo.com','https://manganato.com'],template:'/manga/{id}',
     network:{authOrigins:['https://www.mangagoku.com','https://mangagoku.com']}}),
   source('en.mangafox','MangaFox','fanfox.net','sources/mangafox.mjs',{origins:['https://m.fanfox.net'],images:mangaFoxImages,template:'/manga/{id}/',bindings:{author:'author',artist:'artist',tags:'genre'},
     media:{refererOrigin:'https://m.fanfox.net',userAgentProfile:'mobileSafari'},network:{cookieDefaults:[{origin:'https://fanfox.net',name:'isAdult',value:'1'},{origin:'https://m.fanfox.net',name:'isAdult',value:'1'},{origin:'https://m.fanfox.net',name:'readway',value:'2'}]}}),
